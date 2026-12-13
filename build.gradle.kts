@@ -12,7 +12,9 @@ group = "rocks.minestom"
 val minestomVersion = "2026.12.08a-26.4"
 val mcVersion = "26.4"
 val date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
-version = "$date-$mcVersion"
+val releaseSuffix = providers.gradleProperty("releaseSuffix").orElse("").get()
+require(releaseSuffix.matches(Regex("[a-z]*"))) { "Release suffix must contain only lowercase letters" }
+version = "$date$releaseSuffix-$mcVersion"
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
@@ -98,6 +100,7 @@ dependencies {
     minecraftClient("com.mojang:client:4c2bf9e253762186ec9d85a4583ace96caa2a82e@jar")
     compileOnly("net.minestom:minestom:$minestomVersion")
     compileOnly("org.slf4j:slf4j-api:2.0.17")
+    compileOnly("org.jspecify:jspecify:1.0.0")
 
     testImplementation("net.minestom:minestom:$minestomVersion")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
