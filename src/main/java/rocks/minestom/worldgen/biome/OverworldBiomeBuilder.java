@@ -805,6 +805,16 @@ public final class OverworldBiomeBuilder {
          0.0F,
          Key.key("minecraft:deep_dark")
       );
+      this.addUndergroundBiome(
+         consumer,
+         Climate.Parameter.span(-1.0F, -0.8F),
+         Climate.Parameter.span(-1.0F, 0.7F),
+         Climate.Parameter.span(this.deepOceanContinentalness, this.oceanContinentalness),
+         this.FULL_RANGE,
+         Climate.Parameter.span(0.5F, 1.1F),
+         0.0F,
+         Key.key("minecraft:ice_caves")
+      );
    }
 
    private Key pickMiddleBiome(int temperatureIndex, int humidityIndex, Climate.Parameter weirdness) {

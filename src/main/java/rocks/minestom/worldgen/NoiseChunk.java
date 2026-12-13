@@ -152,6 +152,11 @@ public final class NoiseChunk implements DensityFunction.Context {
     }
 
     private DensityFunction wrapNew(DensityFunction function) {
+        if (function instanceof DensityFunctions.Upscale upscale && upscale.x().size() == this.cellWidth
+                && upscale.y().size() == this.cellHeight && upscale.z().size() == this.cellWidth) {
+            return new NoiseInterpolator(upscale.input());
+        }
+
         if (function instanceof DensityFunctions.Interpolated(var argument4)) {
             return new NoiseInterpolator(argument4);
         }
@@ -177,6 +182,22 @@ public final class NoiseChunk implements DensityFunction.Context {
     }
 
     private DensityFunction wrapChildren(DensityFunction function) {
+        if (function instanceof DensityFunctions.Lerp(var alpha, var first, var second)) {
+            return new DensityFunctions.Lerp(this.wrap(alpha), this.wrap(first), this.wrap(second));
+        }
+
+        if (function instanceof DensityFunctions.Subtract(var left, var right)) {
+            return new DensityFunctions.Subtract(this.wrap(left), this.wrap(right));
+        }
+
+        if (function instanceof DensityFunctions.Divide(var left, var right)) {
+            return new DensityFunctions.Divide(this.wrap(left), this.wrap(right));
+        }
+
+        if (function instanceof DensityFunctions.Negate(var input)) {
+            return new DensityFunctions.Negate(this.wrap(input));
+        }
+
         if (function instanceof DensityFunctions.Add(var argument7, var argument8)) {
             return new DensityFunctions.Add(this.wrap(argument7), this.wrap(argument8));
         }

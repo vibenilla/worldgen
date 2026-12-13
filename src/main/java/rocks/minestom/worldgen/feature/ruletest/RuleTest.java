@@ -8,10 +8,15 @@ import rocks.minestom.worldgen.BlockCodec;
 import rocks.minestom.worldgen.random.RandomSource;
 import rocks.minestom.worldgen.structure.context.BlockTagManager;
 
+import java.util.ArrayList;
 import java.util.Set;
 
 public interface RuleTest {
     boolean test(Block block, RandomSource random);
+
+    default boolean test(Block block, int height, RandomSource random) {
+        return this.test(block, random);
+    }
 
     static RuleTest fromJson(JsonElement json, BlockTagManager blockTags) {
         if (!json.isJsonObject()) {
@@ -23,6 +28,27 @@ public interface RuleTest {
 
         return switch (typeStr) {
             case "minecraft:always_true" -> new AlwaysTrueTest();
+            case "minecraft:height_match" -> {
+                var minimum = obj.get("min_inclusive").getAsInt();
+                var maximum = obj.get("max_inclusive").getAsInt();
+                yield (Positioned) (block, height, random) -> minimum <= height && height <= maximum;
+            }
+            case "minecraft:all_of", "minecraft:any_of" -> {
+                var rules = new ArrayList<RuleTest>();
+                var all = typeStr.equals("minecraft:all_of");
+
+                for (var rule : obj.getAsJsonArray("rules")) {
+                    rules.add(fromJson(rule, blockTags));
+                }
+
+                yield (Positioned) (block, height, random) -> {
+                    for (var rule : rules) {
+                        if (rule.test(block, height, random) != all) return !all;
+                    }
+
+                    return all;
+                };
+            }
             case "minecraft:block_match" -> {
                 var block = parseBlock(obj.get("block").getAsString());
                 yield new BlockMatchTest(block);
@@ -65,6 +91,16 @@ public interface RuleTest {
 
         synchronized (blockTags) {
             return blockTags.blocks(tag);
+        }
+    }
+
+    interface Positioned extends RuleTest {
+        @Override
+        boolean test(Block block, int height, RandomSource random);
+
+        @Override
+        default boolean test(Block block, RandomSource random) {
+            throw new IllegalArgumentException("A block height is required for this rule");
         }
     }
 

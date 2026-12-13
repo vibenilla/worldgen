@@ -549,11 +549,11 @@ public final class Demo {
         LocateCommand(Map<Instance, Locatable> locatables, List<String> structureIds, List<String> biomeIds) {
             super("locate");
             var structureLiteral = ArgumentType.Literal("structure");
-            var structureId = ArgumentType.ResourceLocation("structure");
+            var structureId = ArgumentType.Resource("structure", "minecraft:worldgen/structure");
             structureId.setSuggestionCallback((sender, context, suggestion) ->
                     suggestResourceIds(suggestion, structureIds));
             var biomeLiteral = ArgumentType.Literal("biome");
-            var biomeId = ArgumentType.ResourceLocation("biome");
+            var biomeId = ArgumentType.Resource("biome", "minecraft:worldgen/biome");
             biomeId.setSuggestionCallback((sender, context, suggestion) ->
                     suggestResourceIds(suggestion, biomeIds));
 
@@ -570,7 +570,7 @@ public final class Demo {
                     player.sendMessage(Component.text("This dimension has no locatable structures", NamedTextColor.RED));
                     return;
                 }
-                var structureKey = Key.key(context.get(structureId).asString());
+                var structureKey = Key.key(context.get(structureId));
                 var origin = player.getPosition();
                 player.sendMessage(Component.text("Locating " + structureKey.asString() + "..."));
                 CompletableFuture
@@ -603,7 +603,7 @@ public final class Demo {
                     player.sendMessage(Component.text("This dimension has no locatable biomes", NamedTextColor.RED));
                     return;
                 }
-                var biomeKey = Key.key(context.get(biomeId).asString());
+                var biomeKey = Key.key(context.get(biomeId));
                 var origin = player.getPosition();
                 var dimensionType = player.getInstance().getCachedDimensionType();
                 var minY = dimensionType.minY();
@@ -670,7 +670,7 @@ public final class Demo {
         ExecuteCommand(Map<String, Dimension> dimensions) {
             super("execute");
             var inLiteral = ArgumentType.Literal("in");
-            var dimensionId = ArgumentType.ResourceLocation("dimension");
+            var dimensionId = ArgumentType.Resource("dimension", "minecraft:dimension");
             dimensionId.setSuggestionCallback((sender, context, suggestion) ->
                     suggestResourceIds(suggestion, DIMENSION_IDS.keySet().stream().sorted().toList()));
             var runLiteral = ArgumentType.Literal("run");
@@ -687,7 +687,7 @@ public final class Demo {
                     sender.sendMessage(Component.text("Only players can use this command"));
                     return;
                 }
-                var destination = resolveDimension(sender, dimensions, context.get(dimensionId).asString());
+                var destination = resolveDimension(sender, dimensions, context.get(dimensionId));
                 if (destination == null) {
                     return;
                 }
@@ -700,7 +700,7 @@ public final class Demo {
                     sender.sendMessage(Component.text("Only players can use this command"));
                     return;
                 }
-                var destination = resolveDimension(sender, dimensions, context.get(dimensionId).asString());
+                var destination = resolveDimension(sender, dimensions, context.get(dimensionId));
                 if (destination == null) {
                     return;
                 }

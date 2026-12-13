@@ -1,5 +1,7 @@
 package rocks.minestom.worldgen;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.Result;
@@ -14,6 +16,7 @@ import rocks.minestom.worldgen.random.LegacyRandomSource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class DensityFunctionResolver {
@@ -129,12 +132,87 @@ public final class DensityFunctionResolver {
 
     private DensityFunction readDensityFunction(Key key) {
         var json = this.dataPack.readDensityFunction(key);
-        return this.densityCodec.decode(Transcoder.JSON, json).orElseThrow();
+        return this.decode(json);
+    }
+
+    DensityFunction decode(JsonElement json) {
+        var normalized = json.deepCopy();
+        normalize(normalized);
+        return this.densityCodec.decode(Transcoder.JSON, normalized).orElseThrow();
+    }
+
+    private static void normalize(JsonElement element) {
+        if (element.isJsonArray()) {
+            element.getAsJsonArray().forEach(DensityFunctionResolver::normalize);
+            return;
+        }
+
+        if (!element.isJsonObject()) return;
+
+        var object = element.getAsJsonObject();
+        object.asMap().values().forEach(DensityFunctionResolver::normalize);
+
+        if (!object.has("type")) return;
+
+        switch (object.get("type").getAsString()) {
+            case "minecraft:add", "minecraft:mul", "minecraft:min", "minecraft:max" -> {
+                rename(object, "left", "argument1");
+                rename(object, "right", "argument2");
+            }
+            case "minecraft:gradient" -> {
+                if (!object.get("axis").getAsString().equals("y")) throw new IllegalArgumentException("Expected vertical gradient");
+
+                object.addProperty("type", "minecraft:y_clamped_gradient");
+                rename(object, "from_coordinate", "from_y");
+                rename(object, "to_coordinate", "to_y");
+            }
+            case "minecraft:shift_a", "minecraft:shift_b" -> rename(object, "noise", "argument");
+            case "minecraft:noise" -> {
+                if (object.has("shift_x") || object.has("shift_y") || object.has("shift_z")) {
+                    object.addProperty("type", "minecraft:shifted_noise");
+
+                    for (var shift : List.of("shift_x", "shift_y", "shift_z")) {
+                        if (!object.has(shift)) object.addProperty(shift, 0.0);
+                    }
+                }
+            }
+            case "minecraft:cache", "minecraft:abs", "minecraft:square", "minecraft:cube", "minecraft:squeeze",
+                 "minecraft:half_negative", "minecraft:quarter_negative", "minecraft:blend_density" -> rename(object, "input", "argument");
+        }
+    }
+
+    private static void rename(JsonObject object, String source, String target) {
+        if (object.has(source)) object.add(target, object.remove(source));
     }
 
     private StructCodec<? extends DensityFunction> structForType(Key type, Codec<DensityFunction> self) {
         return switch (type.asString()) {
-            case "minecraft:cache_once" -> StructCodec.struct(
+            case "minecraft:beardifier" -> StructCodec.struct(() -> new DensityFunctions.Constant(0.0));
+            case "minecraft:upscale" -> StructCodec.struct(
+                    "input", self, DensityFunctions.Upscale::input,
+                    "x", DensityFunctions.Axis.CODEC, DensityFunctions.Upscale::x,
+                    "y", DensityFunctions.Axis.CODEC, DensityFunctions.Upscale::y,
+                    "z", DensityFunctions.Axis.CODEC, DensityFunctions.Upscale::z,
+                    DensityFunctions.Upscale::new);
+            case "minecraft:sub" -> StructCodec.struct(
+                    "left", self, DensityFunctions.Subtract::left,
+                    "right", self, DensityFunctions.Subtract::right, DensityFunctions.Subtract::new);
+            case "minecraft:div" -> StructCodec.struct(
+                    "left", self, DensityFunctions.Divide::left,
+                    "right", self, DensityFunctions.Divide::right, DensityFunctions.Divide::new);
+            case "minecraft:lerp" -> StructCodec.struct(
+                    "alpha", self, DensityFunctions.Lerp::alpha,
+                    "first", self, DensityFunctions.Lerp::first,
+                    "second", self, DensityFunctions.Lerp::second, DensityFunctions.Lerp::new);
+            case "minecraft:negate" -> StructCodec.struct("input", self, DensityFunctions.Negate::input, DensityFunctions.Negate::new);
+            case "minecraft:slice" -> StructCodec.struct(
+                    "input", self, DensityFunctions.Slice::input,
+                    "axis", Codec.STRING, DensityFunctions.Slice::axis,
+                    "coordinate", Codec.INT, DensityFunctions.Slice::coordinate, DensityFunctions.Slice::new);
+            case "minecraft:distance_to_point" -> StructCodec.struct(
+                    "point", Codec.INT.list(), DensityFunctions.DistanceToPoint::point,
+                    "metric", Codec.STRING, DensityFunctions.DistanceToPoint::metric, DensityFunctions.DistanceToPoint::new);
+            case "minecraft:cache", "minecraft:cache_once" -> StructCodec.struct(
                     "argument", self, function -> {
                         throw new UnsupportedOperationException("Encoding is not supported");
                     },
@@ -387,6 +465,11 @@ public final class DensityFunctionResolver {
                 var randomSource = new LegacyRandomSource(this.randomState.seed());
                 randomSource.consumeCount(17292);
                 return new DensityFunctions.EndIslands(new SimplexNoise(randomSource));
+            });
+            case "minecraft:end_outer_islands" -> StructCodec.struct(() -> {
+                var randomSource = new LegacyRandomSource(this.randomState.seed());
+                randomSource.consumeCount(17292);
+                return new DensityFunctions.EndIslands(new SimplexNoise(randomSource), false);
             });
             case "minecraft:spline" -> splineStruct(self);
             default -> throw new IllegalStateException("Unsupported density function type: " + type.asString());

@@ -192,7 +192,7 @@ public final class OreFeature implements Feature<OreConfiguration> {
             int y,
             int z
     ) {
-        if (!targetState.target().test(blockState, random)) {
+        if (!targetState.target().test(blockState, y, random)) {
             return false;
         }
 

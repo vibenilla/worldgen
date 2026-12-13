@@ -2,6 +2,7 @@ package rocks.minestom.worldgen.structure.placement;
 
 import net.kyori.adventure.key.Key;
 import rocks.minestom.worldgen.biome.BiomeSource;
+import rocks.minestom.worldgen.biome.CachedBiomeSource;
 import rocks.minestom.worldgen.random.LegacyRandomSource;
 import rocks.minestom.worldgen.random.RandomSource;
 import rocks.minestom.worldgen.structure.StructurePlacement;
@@ -105,7 +106,10 @@ public final class ConcentricRingsPlacement implements StructurePlacement {
             for (var offsetX = -quartRadius; offsetX <= quartRadius; offsetX++) {
                 var quartX = centerQuartX + offsetX;
                 var quartZ = centerQuartZ + offsetZ;
-                var biome = biomeSource.biome(quartX, quartY, quartZ);
+                var biome = biomeSource instanceof CachedBiomeSource cached
+                        ? cached.biomeDirect(quartX, quartY, quartZ)
+                        : biomeSource.biome(quartX, quartY, quartZ);
+
                 if (allowed.contains(biome)) {
                     if (result == null || random.nextInt(found + 1) == 0) {
                         result = new int[]{quartX << 2, quartZ << 2};

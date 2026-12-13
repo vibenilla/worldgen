@@ -9,8 +9,8 @@ plugins {
 description = "World generation for Minestom"
 group = "rocks.minestom"
 
-val minestomVersion = "26_3-20261007.224755-10"
-val mcVersion = "26.3"
+val minestomVersion = "2026.12.08a-26.4"
+val mcVersion = "26.4"
 val date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
 version = "$date-$mcVersion"
 
@@ -69,6 +69,16 @@ publishing {
 }
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            ivy("https://piston-data.mojang.com/v1/objects/") {
+                patternLayout { artifact("[revision]/[artifact].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule("com.mojang", "client") }
+    }
+
     mavenCentral()
 
     maven("https://central.sonatype.com/repository/maven-snapshots/") {
@@ -79,7 +89,13 @@ repositories {
     }
 }
 
+val minecraftClient by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    minecraftClient("com.mojang:client:4c2bf9e253762186ec9d85a4583ace96caa2a82e@jar")
     compileOnly("net.minestom:minestom:$minestomVersion")
     compileOnly("org.slf4j:slf4j-api:2.0.17")
 
@@ -90,6 +106,15 @@ dependencies {
     testRuntimeOnly("org.slf4j:slf4j-simple:2.0.17")
 }
 
+val testData by tasks.registering(Sync::class) {
+    from(minecraftClient.elements.map { files -> zipTree(files.single()) })
+    include("data/minecraft/worldgen/**", "data/minecraft/tags/**", "data/minecraft/structure/**")
+    into(layout.buildDirectory.dir("test-data"))
+}
+
 tasks.test {
     useJUnitPlatform()
+    inputs.files(testData)
+    workingDir(layout.buildDirectory.dir("test-data"))
+    maxHeapSize = "2g"
 }

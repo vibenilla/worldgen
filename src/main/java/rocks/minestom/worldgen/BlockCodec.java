@@ -10,7 +10,11 @@ public final class BlockCodec {
     private BlockCodec() {
     }
 
-    public static final Codec<Block> CODEC = StructCodec.struct(
+    public static final Codec<Block> CODEC = Codec.KEY.transform(Block::fromKey, Block::key).orElse(StructCodec.struct(
+            "id", Codec.KEY, Block::key,
+            "properties", Codec.STRING.mapValue(Codec.STRING).optional(Map.of()), Block::properties,
+            (name, properties) -> Block.fromKey(name).withProperties(properties)
+    )).orElse(StructCodec.struct(
             "Name", Codec.KEY, block -> {
                 throw new UnsupportedOperationException("Encoding is not supported");
             },
@@ -30,5 +34,5 @@ public final class BlockCodec {
 
                 return block;
             }
-    );
+    ));
 }

@@ -49,11 +49,35 @@ public final class DataPack {
     }
 
     public JsonElement readConfiguredFeature(Key id) {
+        var path = this.resolve("worldgen/feature", id);
+
+        if (Files.isRegularFile(path)) {
+            return this.readJson(path);
+        }
+
         return this.readJson(this.resolve("worldgen/configured_feature", id));
     }
 
     public JsonElement readConfiguredCarver(Key id) {
+        var path = this.resolve("worldgen/carver", id);
+
+        if (Files.isRegularFile(path)) {
+            return this.readJson(path);
+        }
+
         return this.readJson(this.resolve("worldgen/configured_carver", id));
+    }
+
+    public JsonElement readMaterialRule(Key id) {
+        return this.readJson(this.resolve("worldgen/material_rule", id));
+    }
+
+    public JsonElement readBlockStateProvider(Key id) {
+        return this.readJson(this.resolve("worldgen/block_state_provider", id));
+    }
+
+    public JsonElement readMaterialCondition(Key id) {
+        return this.readJson(this.resolve("worldgen/material_condition", id));
     }
 
     public JsonElement readPlacedFeature(Key id) {

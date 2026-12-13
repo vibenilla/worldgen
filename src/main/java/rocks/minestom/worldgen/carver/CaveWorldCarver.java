@@ -24,7 +24,9 @@ public class CaveWorldCarver extends WorldCarver<CaveCarverConfiguration> {
     public boolean carve(CarvingContext context, CaveCarverConfiguration configuration, RandomSource random,
             int sourceChunkX, int sourceChunkZ) {
         var maxDistance = (this.getRange() * 2 - 1) * 16;
-        var caveCount = random.nextInt(random.nextInt(random.nextInt(this.getCaveBound()) + 1) + 1);
+        var settings = configuration.tunnels();
+        var caveCount = settings == null ? random.nextInt(random.nextInt(random.nextInt(this.getCaveBound()) + 1) + 1)
+                : settings.count().sample(random);
 
         for (var cave = 0; cave < caveCount; cave++) {
             double x = sourceChunkX * 16 + random.nextInt(16);
@@ -32,6 +34,7 @@ public class CaveWorldCarver extends WorldCarver<CaveCarverConfiguration> {
             double z = sourceChunkZ * 16 + random.nextInt(16);
             double horizontalRadiusMultiplier = configuration.horizontalRadiusMultiplier().sample(random);
             double verticalRadiusMultiplier = configuration.verticalRadiusMultiplier().sample(random);
+            var startScale = settings == null ? this.getYScale() : settings.startVerticalRadiusMultiplier().sample(random);
             double floorLevel = configuration.floorLevel().sample(random);
             CarveSkipChecker skipChecker = (skipContext, xd, yd, zd, blockY) -> shouldSkip(xd, yd, zd, floorLevel);
             var tunnels = 1;
@@ -45,7 +48,12 @@ public class CaveWorldCarver extends WorldCarver<CaveCarverConfiguration> {
             for (var tunnel = 0; tunnel < tunnels; tunnel++) {
                 var horizontalRotation = random.nextFloat() * (float) (Math.PI * 2);
                 var verticalRotation = (random.nextFloat() - 0.5F) / 4.0F;
-                var thickness = this.getThickness(random);
+                var thickness = settings == null ? this.getThickness(random) : settings.thickness().sample(random);
+
+                if (settings != null && settings.weirdThicknessBias() && random.nextInt(10) == 0) {
+                    thickness *= random.nextFloat() * random.nextFloat() * 3.0F + 1.0F;
+                }
+
                 var distance = maxDistance - random.nextInt(maxDistance / 4);
                 this.createTunnel(
                         context,
@@ -61,7 +69,7 @@ public class CaveWorldCarver extends WorldCarver<CaveCarverConfiguration> {
                         verticalRotation,
                         0,
                         distance,
-                        this.getYScale(),
+                        startScale,
                         skipChecker);
             }
         }

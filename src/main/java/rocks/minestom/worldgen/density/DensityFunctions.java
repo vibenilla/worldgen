@@ -1,4 +1,7 @@
 package rocks.minestom.worldgen.density;
+
+import net.minestom.server.codec.Codec;
+import net.minestom.server.codec.StructCodec;
 import rocks.minestom.worldgen.VMath;
 import rocks.minestom.worldgen.noise.BlendedNoise;
 import rocks.minestom.worldgen.noise.NormalNoise;
@@ -19,6 +22,102 @@ public final class DensityFunctions {
         @Override
         public double compute(Context context) {
             return this.value;
+        }
+    }
+
+    public record Subtract(DensityFunction left, DensityFunction right) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            return (float) this.left.compute(context) - (float) this.right.compute(context);
+        }
+    }
+
+    public record Divide(DensityFunction left, DensityFunction right) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            var numerator = (float) this.left.compute(context);
+            return numerator == 0.0F ? 0.0F : numerator / (float) this.right.compute(context);
+        }
+    }
+
+    public record Negate(DensityFunction input) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            return -this.input.compute(context);
+        }
+    }
+
+    public record Lerp(DensityFunction alpha, DensityFunction first, DensityFunction second) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            var fraction = (float) this.alpha.compute(context);
+
+            if (fraction == 0.0F) return this.first.compute(context);
+
+            if (fraction == 1.0F) return this.second.compute(context);
+
+            var start = (float) this.first.compute(context);
+            return start + fraction * ((float) this.second.compute(context) - start);
+        }
+    }
+
+    public record Slice(DensityFunction input, String axis, int coordinate) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            return this.input.compute(switch (this.axis) {
+                case "x" -> new SinglePointContext(this.coordinate, context.blockY(), context.blockZ());
+                case "y" -> new SinglePointContext(context.blockX(), this.coordinate, context.blockZ());
+                case "z" -> new SinglePointContext(context.blockX(), context.blockY(), this.coordinate);
+                default -> throw new IllegalArgumentException(this.axis);
+            });
+        }
+    }
+
+    public record DistanceToPoint(List<Integer> point, String metric) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            var x = (float) (context.blockX() - this.point.get(0));
+            var y = (float) (context.blockY() - this.point.get(1));
+            var z = (float) (context.blockZ() - this.point.get(2));
+
+            return switch (this.metric) {
+                case "euclidean" -> (float) Math.sqrt(x * x + y * y + z * z);
+                case "euclidean_squared" -> x * x + y * y + z * z;
+                case "manhattan" -> Math.abs(x) + Math.abs(y) + Math.abs(z);
+                case "chebyshev" -> Math.max(Math.max(Math.abs(x), Math.abs(y)), Math.abs(z));
+                default -> throw new IllegalArgumentException(this.metric);
+            };
+        }
+    }
+
+    public record Axis(int size, String mode) {
+        public static final Codec<Axis> CODEC = StructCodec.struct(
+                "cell_size", Codec.INT, Axis::size, "mode", Codec.STRING, Axis::mode, Axis::new);
+
+        public Axis {
+            if (size <= 0 || !mode.equals("interpolate_linear")) throw new IllegalArgumentException("Invalid linear upscale axis");
+        }
+    }
+
+    public record Upscale(DensityFunction input, Axis x, Axis y, Axis z) implements DensityFunction {
+        @Override
+        public double compute(Context context) {
+            var minX = Math.floorDiv(context.blockX(), this.x.size) * this.x.size;
+            var minY = Math.floorDiv(context.blockY(), this.y.size) * this.y.size;
+            var minZ = Math.floorDiv(context.blockZ(), this.z.size) * this.z.size;
+            var maxX = minX + this.x.size;
+            var maxY = minY + this.y.size;
+            var maxZ = minZ + this.z.size;
+            return VMath.lerp3((context.blockY() - minY) / (double) this.y.size,
+                    (context.blockX() - minX) / (double) this.x.size, (context.blockZ() - minZ) / (double) this.z.size,
+                    this.sample(minX, minY, minZ), this.sample(minX, maxY, minZ),
+                    this.sample(maxX, minY, minZ), this.sample(maxX, maxY, minZ),
+                    this.sample(minX, minY, maxZ), this.sample(minX, maxY, maxZ),
+                    this.sample(maxX, minY, maxZ), this.sample(maxX, maxY, maxZ));
+        }
+
+        private double sample(int x, int y, int z) {
+            return this.input.compute(new SinglePointContext(x, y, z));
         }
     }
 
@@ -258,26 +357,30 @@ public final class DensityFunctions {
         }
     }
 
-    public record EndIslands(SimplexNoise islandNoise) implements DensityFunction {
+    public record EndIslands(SimplexNoise islandNoise, boolean includeCenter) implements DensityFunction {
+        public EndIslands(SimplexNoise islandNoise) {
+            this(islandNoise, true);
+        }
+
         @Override
         public double compute(Context context) {
-            var height = getHeightValue(this.islandNoise, context.blockX() / 8, context.blockZ() / 8);
+            var height = this.getHeightValue(context.blockX() / 8, context.blockZ() / 8);
             return ((double) height - 8.0D) / 128.0D;
         }
 
-        private static float getHeightValue(SimplexNoise simplexNoise, int blockX, int blockZ) {
+        private float getHeightValue(int blockX, int blockZ) {
             var halfX = blockX / 2;
             var halfZ = blockZ / 2;
             var offsetX = blockX % 2;
             var offsetZ = blockZ % 2;
-            var height = 100.0F - (float) Math.sqrt((float) (blockX * blockX + blockZ * blockZ)) * 8.0F;
+            var height = this.includeCenter ? 100.0F - (float) Math.sqrt((float) (blockX * blockX + blockZ * blockZ)) * 8.0F : -100.0F;
             height = (float) VMath.clamp((double) height, -100.0D, 80.0D);
 
             for (var localX = -12; localX <= 12; localX++) {
                 for (var localZ = -12; localZ <= 12; localZ++) {
                     var centerX = (long) (halfX + localX);
                     var centerZ = (long) (halfZ + localZ);
-                    if (centerX * centerX + centerZ * centerZ > 4096L && simplexNoise.getValue((double) centerX, (double) centerZ) < -0.9D) {
+                    if (centerX * centerX + centerZ * centerZ > 4096L && this.islandNoise.getValue((double) centerX, (double) centerZ) < -0.9D) {
                         var scale = (Math.abs((float) centerX) * 3439.0F + Math.abs((float) centerZ) * 147.0F) % 13.0F + 9.0F;
                         var deltaX = (float) (offsetX - localX * 2);
                         var deltaZ = (float) (offsetZ - localZ * 2);

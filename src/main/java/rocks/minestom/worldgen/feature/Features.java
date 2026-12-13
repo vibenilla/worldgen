@@ -1,6 +1,7 @@
 package rocks.minestom.worldgen.feature;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.codec.Codec;
 import net.minestom.server.codec.StructCodec;
@@ -150,7 +151,14 @@ public final class Features {
         }
     }
 
-    private static ConfiguredFeature<?> parseConfiguredFeature(com.google.gson.JsonObject obj, BlockTagManager blockTags) {
+    private static ConfiguredFeature<?> parseConfiguredFeature(JsonObject obj, BlockTagManager blockTags) {
+        if (!obj.has("config")) {
+            var configuration = obj;
+            obj = new JsonObject();
+            obj.add("type", configuration.get("type"));
+            obj.add("config", configuration);
+        }
+
         var typeStr = obj.get("type").getAsString();
 
         return switch (typeStr) {

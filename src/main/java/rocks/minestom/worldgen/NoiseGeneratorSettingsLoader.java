@@ -18,6 +18,11 @@ public final class NoiseGeneratorSettingsLoader {
 
     public NoiseGeneratorSettingsRuntime load(Key id, long seed) {
         var json = this.dataPack.readNoiseSettings(id);
+
+        if (json.getAsJsonObject().has("material_rule")) {
+            return new MaterialSettingsLoader(this.dataPack, json.getAsJsonObject(), seed).load();
+        }
+
         var settings = NoiseGeneratorSettings.CODEC.decode(Transcoder.JSON, json).orElseThrow();
 
         var randomState = new RandomState(this.dataPack, seed, settings.legacyRandomSource());

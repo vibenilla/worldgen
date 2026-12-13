@@ -10,6 +10,7 @@ import rocks.minestom.worldgen.random.RandomSource;
 import rocks.minestom.worldgen.random.XoroshiroRandomSource;
 
 import java.util.Map;
+import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -98,6 +99,27 @@ public final class RandomState {
 
     private NormalNoise.NoiseParameters readNoiseParameters(Key id) {
         var json = this.dataPack.readNoiseParameters(id);
+        var parameters = json.getAsJsonObject();
+
+        if (parameters.has("base_octave")) {
+            var count = parameters.has("octave_count") ? parameters.get("octave_count").getAsInt() : 1;
+            var modifiers = parameters.getAsJsonArray("amplitude_modifiers");
+            var amplitudes = new double[count];
+
+            if (modifiers == null || modifiers.isEmpty()) {
+                Arrays.fill(amplitudes, 1.0);
+            } else {
+                if (modifiers.size() != count) throw new IllegalArgumentException("Wrong octave count for " + id);
+
+                for (var index = 0; index < count; index++) {
+                    amplitudes[index] = modifiers.get(index).getAsDouble();
+                }
+            }
+
+            var amplitude = parameters.has("base_amplitude") ? parameters.get("base_amplitude").getAsDouble() : 1.0;
+            return new NormalNoise.NoiseParameters(parameters.get("base_octave").getAsInt(), amplitudes, amplitude);
+        }
+
         var parametersJson = NoiseParameters.CODEC.decode(Transcoder.JSON, json).orElseThrow();
         var amplitudes = new double[parametersJson.amplitudes().size()];
 

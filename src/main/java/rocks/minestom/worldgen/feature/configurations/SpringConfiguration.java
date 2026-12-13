@@ -42,8 +42,8 @@ public record SpringConfiguration(
      */
     private static Block parseFluidState(JsonElement json) {
         var obj = json.getAsJsonObject();
-        var name = obj.get("Name").getAsString();
-        var properties = obj.has("Properties") ? obj.getAsJsonObject("Properties") : null;
+        var name = obj.get(obj.has("id") ? "id" : "Name").getAsString();
+        var properties = obj.getAsJsonObject(obj.has("id") ? "properties" : "Properties");
         var falling = properties != null && properties.has("falling")
                 && Boolean.parseBoolean(properties.get("falling").getAsString());
         var amount = properties != null && properties.has("level")

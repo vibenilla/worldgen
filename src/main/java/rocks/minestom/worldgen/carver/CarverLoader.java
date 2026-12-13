@@ -2,10 +2,14 @@ package rocks.minestom.worldgen.carver;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.codec.Transcoder;
+import net.minestom.server.instance.block.Block;
 import rocks.minestom.worldgen.datapack.DataPack;
 import rocks.minestom.worldgen.feature.valueproviders.FloatProvider;
+import rocks.minestom.worldgen.feature.valueproviders.ConstantFloatProvider;
+import rocks.minestom.worldgen.feature.valueproviders.IntProvider;
 import rocks.minestom.worldgen.structure.context.BlockTagManager;
 import rocks.minestom.worldgen.surface.VerticalAnchor;
 
@@ -91,6 +95,11 @@ public final class CarverLoader {
         try {
             var json = this.dataPack.readConfiguredCarver(id).getAsJsonObject();
             var type = Key.key(json.get("type").getAsString()).asString();
+
+            if (!json.has("config")) {
+                return Optional.of(this.loadCarver(type, json));
+            }
+
             var config = json.getAsJsonObject("config");
             var base = this.parseBase(config);
             return Optional.ofNullable(switch (type) {
@@ -102,6 +111,39 @@ public final class CarverLoader {
         } catch (Exception exception) {
             return Optional.empty();
         }
+    }
+
+    private ConfiguredCarver<?> loadCarver(String type, JsonObject configuration) {
+        var replaceable = new HashSet<Key>();
+        var uncarvable = this.blockTags.blocks(Key.key("minecraft:uncarvable"));
+
+        for (var block : Block.values()) {
+            if (!block.air() && !block.liquid() && !uncarvable.contains(block.key())) {
+                replaceable.add(block.key());
+            }
+        }
+
+        var scale = type.equals("minecraft:canyon") ? configuration.getAsJsonObject("shape").get("y_scale")
+                : configuration.get("room_vertical_radius_multiplier");
+        var base = new CarverConfiguration(configuration.get("probability").getAsFloat(),
+                CarverHeightProvider.fromJson(configuration.get("y")), FloatProvider.fromJson(scale),
+                new VerticalAnchor(VerticalAnchor.Kind.ABSOLUTE, Integer.MIN_VALUE), Set.copyOf(replaceable));
+
+        if (type.equals("minecraft:canyon")) {
+            return new ConfiguredCarver<>(CANYON, parseCanyonConfig(base, configuration));
+        }
+
+        if (!type.equals("minecraft:cave")) throw new IllegalArgumentException(type);
+
+        var start = configuration.has("start_vertical_radius_multiplier")
+                ? FloatProvider.fromJson(configuration.get("start_vertical_radius_multiplier")) : new ConstantFloatProvider(1.0F);
+        return new ConfiguredCarver<>(CAVE, new CaveCarverConfiguration(base,
+                FloatProvider.fromJson(configuration.get("horizontal_radius_multiplier")),
+                FloatProvider.fromJson(configuration.get("vertical_radius_multiplier")),
+                FloatProvider.fromJson(configuration.get("floor_level")),
+                new CaveCarverConfiguration.Tunnels(IntProvider.fromJson(configuration.get("count")),
+                        FloatProvider.fromJson(configuration.get("thickness")), start,
+                        configuration.has("weird_thickness_bias") && configuration.get("weird_thickness_bias").getAsBoolean())));
     }
 
     private CarverConfiguration parseBase(com.google.gson.JsonObject config) {

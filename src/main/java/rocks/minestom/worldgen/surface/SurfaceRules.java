@@ -25,6 +25,7 @@ public final class SurfaceRules {
     }
 
     public static final Codec<RuleSource> CODEC = createRuleCodec();
+    public static final Codec<ConditionSource> CONDITION_CODEC = createConditionCodec();
 
     public static Block constantBlock(RuleSource rule) {
         if (rule instanceof BlockRuleSource(var block)) {
@@ -207,7 +208,7 @@ public final class SurfaceRules {
         CEILING
     }
 
-    public static final class Context {
+    public static final class Context implements DensityFunction.Context {
         private static final int HOW_FAR_BELOW_PRELIMINARY_SURFACE_LEVEL_TO_BUILD_SURFACE = 8;
 
         private final SurfaceSystem system;
